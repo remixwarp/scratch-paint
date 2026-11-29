@@ -6,6 +6,10 @@ import BasePaintEditor from './tw-paint-editor-wrapper.jsx';
 import VectoraEditor from '../components/vectora-editor/vectora-editor.jsx';
 import styles from './paint-editor-with-vectora.css';
 
+// Bilup 组织编辑器的离线本地副本（随本站在 /bilup-editor/ 部署，断网可用）。
+// 画板选择「Bilup」时内嵌它；进入后手动切到造型面板。
+const BILUP_EDITOR_URL = '/bilup-editor/index.html';
+
 /**
  * 外层包装：在原造型/背景画板之上新增「Editor」矢量画板切换。
  * - 原画笔功能完全保留，默认显示
@@ -21,8 +25,14 @@ import styles from './paint-editor-with-vectora.css';
 class PaintEditorWithVectora extends React.Component {
     constructor (props) {
         super(props);
+        // RW: 恢复上次选择的造型编辑器（scratch / editor / bilup），刷新后直接进入该编辑器
+        var savedMode = 'scratch';
+        try {
+            var sm = localStorage.getItem('rw_paint_mode');
+            if (sm === 'scratch' || sm === 'editor' || sm === 'bilup') savedMode = sm;
+        } catch (e) { /* ignore */ }
         this.state = {
-            showVectora: false,
+            mode: savedMode,
             liveSvg: typeof props.image === 'string' ? props.image : '',
             syncKey: 0,
             source: 'host' // 'host' | 'scratch' | 'vectora'
@@ -70,39 +80,49 @@ class PaintEditorWithVectora extends React.Component {
     }
 
     handleClassic () {
-        this.setState({showVectora: false});
+        try { localStorage.setItem('rw_paint_mode', 'scratch'); } catch (e) { /* ignore */ }
+        this.setState({mode: 'scratch'});
     }
 
     handleVectora () {
-        this.setState({showVectora: true});
+        try { localStorage.setItem('rw_paint_mode', 'editor'); } catch (e) { /* ignore */ }
+        this.setState({mode: 'editor'});
+    }
+
+    handleBilup () {
+        try { localStorage.setItem('rw_paint_mode', 'bilup'); } catch (e) { /* ignore */ }
+        this.setState({mode: 'bilup'});
     }
 
     handleModeChange (event) {
-        if (event.target.value === 'editor') this.handleVectora();
+        var v = event.target.value;
+        if (v === 'editor') this.handleVectora();
+        else if (v === 'bilup') this.handleBilup();
         else this.handleClassic();
     }
 
     renderModeControls (theme) {
-        const {showVectora} = this.state;
+        const {mode} = this.state;
         return (
             <div className={classNames(styles.modeControls, styles.inline, styles[theme])}>
                 <span className={styles.dockLabel}>Editor</span>
                 <select
                     className={classNames(styles.modeSelect, styles[theme])}
-                    value={showVectora ? 'editor' : 'scratch'}
-                    title="Switch paint editor: Scratch or Editor (vector design studio)"
+                    value={mode}
+                    title="Switch paint editor: Scratch, Editor (vector) or Bilup"
                     aria-label="Paint editor"
                     onChange={this.handleModeChange}
                 >
                     <option value="scratch">Scratch</option>
                     <option value="editor">Editor (Vector)</option>
+                    <option value="bilup">Bilup</option>
                 </select>
             </div>
         );
     }
 
     render () {
-        const {showVectora, liveSvg, syncKey, source} = this.state;
+        const {mode, liveSvg, syncKey, source} = this.state;
         const theme = this.props.theme === 'light' || this.props.theme === 'dark' ? this.props.theme : 'dark';
         const image = liveSvg || this.props.image;
         // imageId 带同步版本号：Vectora 编辑后强制 paper-canvas 重新载入权威 SVG
@@ -116,7 +136,7 @@ class PaintEditorWithVectora extends React.Component {
                     onUpdateImage={this.handleScratchUpdate}
                     modeControls={this.renderModeControls(theme)}
                 />
-                {showVectora ? (
+                {mode === 'editor' ? (
                     <div className={classNames(styles.overlay, styles[theme])}>
                         <VectoraEditor
                             image={image}
@@ -127,6 +147,15 @@ class PaintEditorWithVectora extends React.Component {
                             rotationCenterX={this.props.rotationCenterX}
                             rotationCenterY={this.props.rotationCenterY}
                             onUpdateImage={this.handleVectoraUpdate}
+                        />
+                    </div>
+                ) : null}
+                {mode === 'bilup' ? (
+                    <div className={classNames(styles.overlay, styles[theme])}>
+                        <iframe
+                            src={BILUP_EDITOR_URL}
+                            title="Bilup Costume Editor"
+                            referrerPolicy="no-referrer"
                         />
                     </div>
                 ) : null}
