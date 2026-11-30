@@ -32,7 +32,9 @@ class PaintEditorWithVectora extends React.Component {
             mode: savedMode,
             liveSvg: typeof props.image === 'string' ? props.image : '',
             syncKey: 0,
-            source: 'host' // 'host' | 'scratch' | 'vectora'
+            // Bilup 用稳定 imageId（不带 syncKey），单独用版本号强制其在切回时重载最新 SVG。
+            bilupSyncKey: 0,
+            source: 'host' // 'host' | 'scratch' | 'vectora' | 'bilup'
         };
         this.handleScratchUpdate = this.handleScratchUpdate.bind(this);
         this.handleVectoraUpdate = this.handleVectoraUpdate.bind(this);
@@ -57,9 +59,10 @@ class PaintEditorWithVectora extends React.Component {
         }
     }
 
-    // Scratch 原生画板编辑回写：缓存最新 SVG，同时照常写入 VM
+    // Scratch 原生画板编辑回写：缓存最新内容，同时照常写入 VM。
+    // 位图造型回写的是 dataURL，同样是 string，也必须缓存，否则切到 Bilup 会用旧内容。
     handleScratchUpdate (isVector, image, rotationCenterX, rotationCenterY) {
-        if (isVector && typeof image === 'string') {
+        if (typeof image === 'string') {
             this.setState({liveSvg: image, source: 'scratch'});
         }
         this.props.onUpdateImage(isVector, image, rotationCenterX, rotationCenterY);
@@ -67,7 +70,7 @@ class PaintEditorWithVectora extends React.Component {
 
     // Editor(Vectora) 编辑回写：更新权威 SVG + 递增 syncKey 强制 Scratch 画板重载
     handleVectoraUpdate (isVector, svg, rotationCenterX, rotationCenterY) {
-        if (isVector && typeof svg === 'string') {
+        if (typeof svg === 'string') {
             this.setState(state => ({
                 liveSvg: svg,
                 source: 'vectora',
@@ -77,11 +80,10 @@ class PaintEditorWithVectora extends React.Component {
         this.props.onUpdateImage(isVector, svg, rotationCenterX, rotationCenterY);
     }
 
-    // Bilup 依赖画板编辑回写：更新权威 SVG，但不递增 syncKey。
-    // Bilup 用稳定的造型 imageId（见 render），递增 syncKey 会让 imageId 抖动，
-    // 触发 Bilup 反复重新导入 / store 重建 -> mode 工具 deactivateTool 崩溃。
+    // Bilup 依赖画板编辑回写：更新权威 SVG，但不递增任何重载版本号。
+    // 递增会让正在编辑的 Bilup 自己重新导入 / store 重建 -> deactivateTool 崩溃。
     handleBilupUpdate (isVector, svg, rotationCenterX, rotationCenterY) {
-        if (isVector && typeof svg === 'string') {
+        if (typeof svg === 'string') {
             this.setState({liveSvg: svg, source: 'bilup'});
         }
         this.props.onUpdateImage(isVector, svg, rotationCenterX, rotationCenterY);
@@ -89,19 +91,24 @@ class PaintEditorWithVectora extends React.Component {
 
     handleClassic () {
         try { localStorage.setItem('rw_paint_mode', 'scratch'); } catch (e) { /* ignore */ }
-        // 切回 Scratch：递增 syncKey 让 imageId 变化，强制 paper-canvas 重新导入当前
-        // 造型 SVG（覆盖层打开期间底层画布可能被 paper.remove() 清空/过期）。
-        this.setState(state => ({mode: 'scratch', syncKey: state.syncKey + 1}));
+        // 切回 Scratch：先卸载覆盖层（Bilup/Editor 卸载时 paper.remove() 会清空全局
+        // paper.project），在 commit 完成的回调里再递增 syncKey 触发 Scratch 重新导入。
+        // 若与卸载同批更新，Scratch 刚导入的内容会被随后的 paper.remove() 清掉 -> 空白。
+        this.setState({mode: 'scratch'}, () => {
+            this.setState(state => ({syncKey: state.syncKey + 1}));
+        });
     }
 
     handleVectora () {
         try { localStorage.setItem('rw_paint_mode', 'editor'); } catch (e) { /* ignore */ }
-        this.setState({mode: 'editor'});
+        this.setState(state => ({mode: 'editor', syncKey: state.syncKey + 1}));
     }
 
     handleBilup () {
         try { localStorage.setItem('rw_paint_mode', 'bilup'); } catch (e) { /* ignore */ }
-        this.setState({mode: 'bilup'});
+        // 递增 bilupSyncKey 让 Bilup 的 imageId 变化，强制它重新导入当前 liveSvg
+        // （Scratch/Editor 里刚编辑的内容）。只在切入时递增，编辑回写时不递增。
+        this.setState(state => ({mode: 'bilup', bilupSyncKey: state.bilupSyncKey + 1}));
     }
 
     handleModeChange (event) {
@@ -132,11 +139,14 @@ class PaintEditorWithVectora extends React.Component {
     }
 
     render () {
-        const {mode, liveSvg, syncKey, source} = this.state;
+        const {mode, liveSvg, syncKey, bilupSyncKey, source} = this.state;
         const theme = this.props.theme === 'light' || this.props.theme === 'dark' ? this.props.theme : 'dark';
         const image = liveSvg || this.props.image;
         // imageId 带同步版本号：Vectora 编辑后强制 paper-canvas 重新载入权威 SVG
         const imageId = `${this.props.imageId || ''}-rw${syncKey}`;
+        // Bilup 用独立版本号：切入 Bilup 时递增，强制其重新导入当前造型；
+        // 编辑回写时不递增，避免自身反复重载 / store 重建崩溃。
+        const bilupImageId = `${this.props.imageId || ''}-bilup${bilupSyncKey}`;
         return (
             <div className={styles.wrapper}>
                 <BasePaintEditor
@@ -172,7 +182,7 @@ class PaintEditorWithVectora extends React.Component {
                     <div className={classNames(styles.overlay, styles[theme])}>
                         <BilupPaintStudio
                             image={image}
-                            imageId={this.props.imageId || ''}
+                            imageId={bilupImageId}
                             name={this.props.name}
                             theme={theme}
                             rotationCenterX={this.props.rotationCenterX}
