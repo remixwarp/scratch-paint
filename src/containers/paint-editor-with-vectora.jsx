@@ -174,6 +174,7 @@ class PaintEditorWithVectora extends React.Component {
                             fontInlineFn={this.props.fontInlineFn}
                             onUpdateImage={this.handleBilupUpdate}
                             onUpdateName={this.props.onUpdateName}
+                            modeControls={this.renderModeControls(theme)}
                         />
                     </div>
                 ) : null}

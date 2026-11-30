@@ -64,7 +64,8 @@ class BilupPaintStudio extends React.Component {
     render () {
         const {
             image, imageId, name, theme, rotationCenterX, rotationCenterY,
-            rtl, width, height, customFonts, fontInlineFn, onUpdateName, intl
+            rtl, width, height, customFonts, fontInlineFn, onUpdateName, intl,
+            modeControls
         } = this.props;
         // 从 GUI 的 IntlProvider context 拿当前 locale/messages，再显式包一层
         // IntlProvider 给 Bilup。key=locale：宿主切换语言时 provider 重建，
@@ -93,6 +94,7 @@ class BilupPaintStudio extends React.Component {
                         fontInlineFn={fontInlineFn}
                         onUpdateImage={this.handleUpdateImage}
                         onUpdateName={onUpdateName}
+                        modeControls={modeControls}
                     />
                 </IntlProvider>
             </Provider>
@@ -114,6 +116,7 @@ BilupPaintStudio.propTypes = {
     fontInlineFn: PropTypes.func,
     onUpdateImage: PropTypes.func.isRequired,
     onUpdateName: PropTypes.func,
+    modeControls: PropTypes.node,
     intl: PropTypes.object
 };
 
