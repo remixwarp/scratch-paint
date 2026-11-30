@@ -36,7 +36,7 @@
     "opentype.js": "^1.3.4",
     "parse-color": "1.0.0",
     "prop-types": "^15.5.10",
-    "scratch-paint-bilup": "github:Bilup/scratch-paint#7a9ec1b4910424bb7624cb1097f5d935b2226bde"
+    "scratch-paint-bilup": "github:remixwarp/bilup-scratch-paint#258b816998aed32307ce4958006fa9063c6accf5"
   },
   "peerDependencies": {
     "react": "^16.14.0",
