@@ -4,11 +4,8 @@ import classNames from 'classnames';
 
 import BasePaintEditor from './tw-paint-editor-wrapper.jsx';
 import VectoraEditor from '../components/vectora-editor/vectora-editor.jsx';
+import BilupPaintStudio from './bilup-paint-studio.jsx';
 import styles from './paint-editor-with-vectora.css';
-
-// Bilup 组织编辑器的离线本地副本（随本站在 /bilup-editor/ 部署，断网可用）。
-// 画板选择「Bilup」时内嵌它；进入后手动切到造型面板。
-const BILUP_EDITOR_URL = '/bilup-editor/index.html';
 
 /**
  * 外层包装：在原造型/背景画板之上新增「Editor」矢量画板切换。
@@ -39,6 +36,7 @@ class PaintEditorWithVectora extends React.Component {
         };
         this.handleScratchUpdate = this.handleScratchUpdate.bind(this);
         this.handleVectoraUpdate = this.handleVectoraUpdate.bind(this);
+        this.handleBilupUpdate = this.handleBilupUpdate.bind(this);
         this.handleClassic = this.handleClassic.bind(this);
         this.handleVectora = this.handleVectora.bind(this);
         this.handleModeChange = this.handleModeChange.bind(this);
@@ -77,6 +75,11 @@ class PaintEditorWithVectora extends React.Component {
             }));
         }
         this.props.onUpdateImage(isVector, svg, rotationCenterX, rotationCenterY);
+    }
+
+    // Bilup 依赖画板编辑回写：与 Editor 同样更新权威 SVG + 递增 syncKey
+    handleBilupUpdate (isVector, svg, rotationCenterX, rotationCenterY) {
+        this.handleVectoraUpdate(isVector, svg, rotationCenterX, rotationCenterY);
     }
 
     handleClassic () {
@@ -152,10 +155,20 @@ class PaintEditorWithVectora extends React.Component {
                 ) : null}
                 {mode === 'bilup' ? (
                     <div className={classNames(styles.overlay, styles[theme])}>
-                        <iframe
-                            src={BILUP_EDITOR_URL}
-                            title="Bilup Costume Editor"
-                            referrerPolicy="no-referrer"
+                        <BilupPaintStudio
+                            image={image}
+                            imageId={imageId}
+                            name={this.props.name}
+                            theme={theme}
+                            rotationCenterX={this.props.rotationCenterX}
+                            rotationCenterY={this.props.rotationCenterY}
+                            rtl={this.props.rtl}
+                            width={this.props.customStageSize && this.props.customStageSize.width}
+                            height={this.props.customStageSize && this.props.customStageSize.height}
+                            customFonts={this.props.customFonts}
+                            fontInlineFn={this.props.fontInlineFn}
+                            onUpdateImage={this.handleBilupUpdate}
+                            onUpdateName={this.props.onUpdateName}
                         />
                     </div>
                 ) : null}
@@ -171,6 +184,14 @@ PaintEditorWithVectora.propTypes = {
     theme: PropTypes.string,
     rotationCenterX: PropTypes.number,
     rotationCenterY: PropTypes.number,
+    rtl: PropTypes.bool,
+    customStageSize: PropTypes.shape({
+        width: PropTypes.number,
+        height: PropTypes.number
+    }),
+    customFonts: PropTypes.array,
+    fontInlineFn: PropTypes.func,
+    onUpdateName: PropTypes.func,
     onUpdateImage: PropTypes.func.isRequired
 };
 
