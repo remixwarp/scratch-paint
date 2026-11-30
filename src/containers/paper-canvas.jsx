@@ -221,6 +221,28 @@ class PaperCanvas extends React.Component {
     importSvg (svg, rotationCenterX, rotationCenterY) {
         setImportingImage(true);
 
+        // RW: 多个画板实例（底层 Scratch 画板 + Bilup 依赖画板）共用 @turbowarp/paper
+        // 的全局单例。切换编辑器时另一个实例卸载会调用 paper.remove()，把全局 project
+        // 清成 null，此时这里的 paper.project.importSVG 会抛
+        // "Cannot read properties of null (reading 'importSVG')" 并使页面崩溃。
+        // 若发现 project 丢失，按当前 canvas 重新 setup 并重建图层后再导入。
+        if (!paper.project || !paper.project.root) {
+            try {
+                paper.setup(this.canvas);
+                setupLayers(this.props.format);
+                updateTheme(this.props.theme);
+            } catch (e) { /* ignore */ }
+        }
+        if (!paper.project) {
+            log.error('SVG import skipped: paper.project unavailable');
+            setImportingImage(false);
+            return;
+        }
+        if (typeof svg !== 'string') {
+            setImportingImage(false);
+            return;
+        }
+
         const paperCanvas = this;
         // Pre-process SVG to prevent parsing errors (discussion from #213)
         // 1. Remove svg: namespace on elements.

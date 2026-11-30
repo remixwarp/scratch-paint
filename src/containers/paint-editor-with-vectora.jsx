@@ -89,7 +89,9 @@ class PaintEditorWithVectora extends React.Component {
 
     handleClassic () {
         try { localStorage.setItem('rw_paint_mode', 'scratch'); } catch (e) { /* ignore */ }
-        this.setState({mode: 'scratch'});
+        // 切回 Scratch：递增 syncKey 让 imageId 变化，强制 paper-canvas 重新导入当前
+        // 造型 SVG（覆盖层打开期间底层画布可能被 paper.remove() 清空/过期）。
+        this.setState(state => ({mode: 'scratch', syncKey: state.syncKey + 1}));
     }
 
     handleVectora () {
@@ -156,6 +158,14 @@ class PaintEditorWithVectora extends React.Component {
                             rotationCenterY={this.props.rotationCenterY}
                             onUpdateImage={this.handleVectoraUpdate}
                         />
+                        {/* 单文件矢量编辑器是 iframe 覆盖层，底层画板的下拉框被遮住，
+                            这里在 iframe 之上浮动渲染同一个切换下拉框，保证三种模式都能切换。 */}
+                        <div
+                            className={styles.floatingControls}
+                            style={{position: 'absolute', top: 8, right: 8, zIndex: 40}}
+                        >
+                            {this.renderModeControls(theme)}
+                        </div>
                     </div>
                 ) : null}
                 {mode === 'bilup' ? (
