@@ -2,35 +2,59 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import {Provider} from 'react-redux';
 import {createStore, combineReducers} from 'redux';
+import {IntlProvider, injectIntl} from 'react-intl';
 
 // Bilup 组织编辑器依赖：直接接 github:Bilup/scratch-paint，取其导出的
 // PaintEditor 组件与 ScratchPaintReducer。这是「一块独立画板」，不是完整编辑器。
-// 注意：Bilup 的 reducer 比宿主多出 sussyMode / triangleMode / roundedRectMode /
-// addonUtil 等分支，因此用它自己的 reducer 建一座独立 store，避免污染宿主的
-// state.scratchPaint，也避免缺字段导致 mapStateToProps 崩溃。
-import BilupPaintEditor, {ScratchPaintReducer} from 'scratch-paint-bilup';
+import BilupPaintEditor, {ScratchPaintReducer, localMessages} from 'scratch-paint-bilup';
 
-// 与官方 playground 一致：reducer 挂在 state.scratchPaint 下。
 const rootReducer = combineReducers({
     scratchPaint: ScratchPaintReducer
 });
 
+/**
+ * 合并文案：宿主 GUI 已把 paintEditorMessages 合进 intl.messages，
+ * 这里再补 Bilup 仓库新增工具（sussy/triangle/roundedRect 等）的中文——
+ * 由 scratch-paint-bilup 导出的 localMessages 提供。只在缺失时补，不覆盖权威译文。
+ */
+function mergeMessages (messages) {
+    const merged = Object.assign({}, messages || {});
+    const patch = localMessages && (localMessages['zh-cn'] || localMessages['zh-CN']);
+    if (patch) {
+        Object.keys(patch).forEach(id => {
+            if (!merged[id]) merged[id] = patch[id];
+        });
+    }
+    return merged;
+}
+
 class BilupPaintStudio extends React.Component {
     constructor (props) {
         super(props);
-        // 每块造型各自一座 store；imageId 变化时重建，清空 undo 栈与选区。
+        // store 只建一次。绝不在 componentDidUpdate 里重建：重建会让所有 mode 容器
+        // 重新 connect，正在激活的工具在 deactivateTool() 时 this.tool 尚未初始化，
+        // 触发 "Cannot read properties of undefined (reading 'remove')" 崩溃。
         this.store = createStore(rootReducer);
         this.lastImageId = props.imageId;
         this.handleUpdateImage = this.handleUpdateImage.bind(this);
+        this.applyTheme(props.theme);
+    }
+
+    applyTheme (theme) {
+        const t = theme === 'dark' || theme === 'light' ? theme : 'default';
+        try {
+            this.store.dispatch({type: 'scratch-paint/theme/SET_THEME', theme: t});
+        } catch (e) { /* ignore */ }
     }
 
     componentDidUpdate () {
-        // 切换造型/角色：换 store 让 Bilup 画板重新导入当前 SVG，避免残留上一块内容。
+        // imageId 变化由 Bilup 自己的 image prop 机制处理重新导入，不重建 store。
+        // pwv 传给本组件的 imageId 已去掉 syncKey 抖动，只有真正切换造型才变。
         if (this.props.imageId !== this.lastImageId) {
             this.lastImageId = this.props.imageId;
-            this.store = createStore(rootReducer);
-            this.forceUpdate();
         }
+        // 主题随宿主切换
+        this.applyTheme(this.props.theme);
     }
 
     handleUpdateImage (isVector, image, rotationCenterX, rotationCenterY) {
@@ -40,25 +64,37 @@ class BilupPaintStudio extends React.Component {
     render () {
         const {
             image, imageId, name, theme, rotationCenterX, rotationCenterY,
-            rtl, width, height, customFonts, fontInlineFn, onUpdateName
+            rtl, width, height, customFonts, fontInlineFn, onUpdateName, intl
         } = this.props;
+        // 从 GUI 的 IntlProvider context 拿当前 locale/messages，再显式包一层
+        // IntlProvider 给 Bilup。key=locale：宿主切换语言时 provider 重建，
+        // Bilup 的 injectIntl 组件随之重渲染，实现动态切换（无需刷新）。
+        const locale = intl && intl.locale ? intl.locale : 'en';
+        const messages = mergeMessages(intl && intl.messages);
         return (
             <Provider store={this.store}>
-                <BilupPaintEditor
-                    image={image}
-                    imageId={imageId}
-                    name={name}
-                    theme={theme}
-                    rotationCenterX={rotationCenterX}
-                    rotationCenterY={rotationCenterY}
-                    rtl={rtl}
-                    width={width}
-                    height={height}
-                    customFonts={customFonts}
-                    fontInlineFn={fontInlineFn}
-                    onUpdateImage={this.handleUpdateImage}
-                    onUpdateName={onUpdateName}
-                />
+                <IntlProvider
+                    key={locale}
+                    locale={locale}
+                    defaultLocale="en"
+                    messages={messages}
+                >
+                    <BilupPaintEditor
+                        image={image}
+                        imageId={imageId}
+                        name={name}
+                        theme={theme}
+                        rotationCenterX={rotationCenterX}
+                        rotationCenterY={rotationCenterY}
+                        rtl={rtl}
+                        width={width}
+                        height={height}
+                        customFonts={customFonts}
+                        fontInlineFn={fontInlineFn}
+                        onUpdateImage={this.handleUpdateImage}
+                        onUpdateName={onUpdateName}
+                    />
+                </IntlProvider>
             </Provider>
         );
     }
@@ -77,7 +113,8 @@ BilupPaintStudio.propTypes = {
     customFonts: PropTypes.array,
     fontInlineFn: PropTypes.func,
     onUpdateImage: PropTypes.func.isRequired,
-    onUpdateName: PropTypes.func
+    onUpdateName: PropTypes.func,
+    intl: PropTypes.object
 };
 
-export default BilupPaintStudio;
+export default injectIntl(BilupPaintStudio);

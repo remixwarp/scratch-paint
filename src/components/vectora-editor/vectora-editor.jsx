@@ -51,6 +51,10 @@ class VectoraEditor extends React.Component {
         this._ready = false;
         this._pendingInit = null;
         this._lastInitSvg = null;
+        // RW: componentDidUpdate 里语言变化会 setState(prev => ({docVersion:...}))，
+        // 若 constructor 不初始化 state，prev 为 null，读 prev.docVersion 触发
+        // "Cannot read properties of null (reading 'docVersion')" 崩溃。
+        this.state = {docVersion: 0};
     }
 
     componentDidMount () {

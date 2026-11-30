@@ -77,9 +77,14 @@ class PaintEditorWithVectora extends React.Component {
         this.props.onUpdateImage(isVector, svg, rotationCenterX, rotationCenterY);
     }
 
-    // Bilup 依赖画板编辑回写：与 Editor 同样更新权威 SVG + 递增 syncKey
+    // Bilup 依赖画板编辑回写：更新权威 SVG，但不递增 syncKey。
+    // Bilup 用稳定的造型 imageId（见 render），递增 syncKey 会让 imageId 抖动，
+    // 触发 Bilup 反复重新导入 / store 重建 -> mode 工具 deactivateTool 崩溃。
     handleBilupUpdate (isVector, svg, rotationCenterX, rotationCenterY) {
-        this.handleVectoraUpdate(isVector, svg, rotationCenterX, rotationCenterY);
+        if (isVector && typeof svg === 'string') {
+            this.setState({liveSvg: svg, source: 'bilup'});
+        }
+        this.props.onUpdateImage(isVector, svg, rotationCenterX, rotationCenterY);
     }
 
     handleClassic () {
@@ -157,7 +162,7 @@ class PaintEditorWithVectora extends React.Component {
                     <div className={classNames(styles.overlay, styles[theme])}>
                         <BilupPaintStudio
                             image={image}
-                            imageId={imageId}
+                            imageId={this.props.imageId || ''}
                             name={this.props.name}
                             theme={theme}
                             rotationCenterX={this.props.rotationCenterX}
