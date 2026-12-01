@@ -113,9 +113,16 @@ class PaintEditorWithVectora extends React.Component {
 
     handleModeChange (event) {
         var v = event.target.value;
+        // 只有真正切换到不同编辑器时才做宿主 tab 强制刷新；选中当前项不刷新。
+        var changed = v !== this.state.mode;
         if (v === 'editor') this.handleVectora();
         else if (v === 'bilup') this.handleBilup();
         else this.handleClassic();
+        if (changed && typeof this.props.onRefreshTab === 'function') {
+            // 让宿主先切到声音 tab 再瞬间切回造型/背景 tab，触发画板完整重新挂载，
+            // 彻底规避多画板共用 paper 全局单例时的状态残留。
+            this.props.onRefreshTab();
+        }
     }
 
     renderModeControls (theme) {
@@ -218,7 +225,8 @@ PaintEditorWithVectora.propTypes = {
     customFonts: PropTypes.array,
     fontInlineFn: PropTypes.func,
     onUpdateName: PropTypes.func,
-    onUpdateImage: PropTypes.func.isRequired
+    onUpdateImage: PropTypes.func.isRequired,
+    onRefreshTab: PropTypes.func
 };
 
 export default PaintEditorWithVectora;
