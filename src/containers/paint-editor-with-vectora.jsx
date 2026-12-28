@@ -5,6 +5,7 @@ import classNames from 'classnames';
 import BasePaintEditor from './tw-paint-editor-wrapper.jsx';
 import VectoraEditor from '../components/vectora-editor/vectora-editor.jsx';
 import BilupPaintStudio from './bilup-paint-studio.jsx';
+import O2EnginePaintStudio from './o2engine-paint-studio.jsx';
 import styles from './paint-editor-with-vectora.css';
 
 /**
@@ -22,23 +23,25 @@ import styles from './paint-editor-with-vectora.css';
 class PaintEditorWithVectora extends React.Component {
     constructor (props) {
         super(props);
-        // RW: 恢复上次选择的造型编辑器（scratch / editor / bilup），刷新后直接进入该编辑器
+        // RW: 恢复上次选择的造型编辑器（scratch / editor / bilup / 02engine），刷新后直接进入该编辑器
         var savedMode = 'scratch';
         try {
             var sm = localStorage.getItem('rw_paint_mode');
-            if (sm === 'scratch' || sm === 'editor' || sm === 'bilup') savedMode = sm;
+            if (sm === 'scratch' || sm === 'editor' || sm === 'bilup' || sm === '02engine') savedMode = sm;
         } catch (e) { /* ignore */ }
         this.state = {
             mode: savedMode,
             liveSvg: typeof props.image === 'string' ? props.image : '',
             syncKey: 0,
-            // Bilup 用稳定 imageId（不带 syncKey），单独用版本号强制其在切回时重载最新 SVG。
+            // Bilup / 02Engine 用稳定 imageId（不带 syncKey），单独用版本号强制其在切回时重载最新 SVG。
             bilupSyncKey: 0,
-            source: 'host' // 'host' | 'scratch' | 'vectora' | 'bilup'
+            o2SyncKey: 0,
+            source: 'host' // 'host' | 'scratch' | 'vectora' | 'bilup' | 'o2engine'
         };
         this.handleScratchUpdate = this.handleScratchUpdate.bind(this);
         this.handleVectoraUpdate = this.handleVectoraUpdate.bind(this);
         this.handleBilupUpdate = this.handleBilupUpdate.bind(this);
+        this.handleO2EngineUpdate = this.handleO2EngineUpdate.bind(this);
         this.handleClassic = this.handleClassic.bind(this);
         this.handleVectora = this.handleVectora.bind(this);
         this.handleModeChange = this.handleModeChange.bind(this);
@@ -89,6 +92,15 @@ class PaintEditorWithVectora extends React.Component {
         this.props.onUpdateImage(isVector, svg, rotationCenterX, rotationCenterY);
     }
 
+    // 02Engine 画板编辑回写：更新权威 SVG，但不递增任何重载版本号。
+    // 递增会让正在编辑的 02Engine 自己重新导入 / store 重建 -> deactivateTool 崩溃。
+    handleO2EngineUpdate (isVector, svg, rotationCenterX, rotationCenterY) {
+        if (typeof svg === 'string') {
+            this.setState({liveSvg: svg, source: 'o2engine'});
+        }
+        this.props.onUpdateImage(isVector, svg, rotationCenterX, rotationCenterY);
+    }
+
     handleClassic () {
         try { localStorage.setItem('rw_paint_mode', 'scratch'); } catch (e) { /* ignore */ }
         // 切回 Scratch：先卸载覆盖层（Bilup/Editor 卸载时 paper.remove() 会清空全局
@@ -111,12 +123,20 @@ class PaintEditorWithVectora extends React.Component {
         this.setState(state => ({mode: 'bilup', bilupSyncKey: state.bilupSyncKey + 1}));
     }
 
+    handleO2Engine () {
+        try { localStorage.setItem('rw_paint_mode', '02engine'); } catch (e) { /* ignore */ }
+        // 递增 o2SyncKey 让 02Engine 的 imageId 变化，强制其重新导入当前 liveSvg
+        // （Scratch/Editor/Bilup 里刚编辑的内容）。只在切入时递增，编辑回写时不递增。
+        this.setState(state => ({mode: '02engine', o2SyncKey: state.o2SyncKey + 1}));
+    }
+
     handleModeChange (event) {
         var v = event.target.value;
         // 只有真正切换到不同编辑器时才做宿主 tab 强制刷新；选中当前项不刷新。
         var changed = v !== this.state.mode;
         if (v === 'editor') this.handleVectora();
         else if (v === 'bilup') this.handleBilup();
+        else if (v === '02engine') this.handleO2Engine();
         else this.handleClassic();
         if (changed && typeof this.props.onRefreshTab === 'function') {
             // 让宿主先切到声音 tab 再瞬间切回造型/背景 tab，触发画板完整重新挂载，
@@ -133,20 +153,21 @@ class PaintEditorWithVectora extends React.Component {
                 <select
                     className={classNames(styles.modeSelect, styles[theme])}
                     value={mode}
-                    title="Switch paint editor: Scratch, Editor (vector) or Bilup"
+                    title="Switch paint editor: Scratch, Editor (vector), Bilup or 02Engine"
                     aria-label="Paint editor"
                     onChange={this.handleModeChange}
                 >
                     <option value="scratch">Scratch</option>
                     <option value="editor">Editor (Vector)</option>
                     <option value="bilup">Bilup</option>
+                    <option value="02engine">02Engine</option>
                 </select>
             </div>
         );
     }
 
     render () {
-        const {mode, liveSvg, syncKey, bilupSyncKey, source} = this.state;
+        const {mode, liveSvg, syncKey, bilupSyncKey, o2SyncKey, source} = this.state;
         const theme = this.props.theme === 'light' || this.props.theme === 'dark' ? this.props.theme : 'dark';
         const image = liveSvg || this.props.image;
         // imageId 带同步版本号：Vectora 编辑后强制 paper-canvas 重新载入权威 SVG
@@ -154,6 +175,8 @@ class PaintEditorWithVectora extends React.Component {
         // Bilup 用独立版本号：切入 Bilup 时递增，强制其重新导入当前造型；
         // 编辑回写时不递增，避免自身反复重载 / store 重建崩溃。
         const bilupImageId = `${this.props.imageId || ''}-bilup${bilupSyncKey}`;
+        // 02Engine 使用独立版本号：切入时递增以导入当前造型，编辑回写时不递增。
+        const o2ImageId = `${this.props.imageId || ''}-o2${o2SyncKey}`;
         return (
             <div className={styles.wrapper}>
                 <BasePaintEditor
@@ -203,6 +226,33 @@ class PaintEditorWithVectora extends React.Component {
                             onUpdateName={this.props.onUpdateName}
                             modeControls={this.renderModeControls(theme)}
                         />
+                    </div>
+                ) : null}
+                {mode === '02engine' ? (
+                    <div className={classNames(styles.overlay, styles[theme])}>
+                        <O2EnginePaintStudio
+                            image={image}
+                            imageId={o2ImageId}
+                            name={this.props.name}
+                            theme={theme}
+                            rotationCenterX={this.props.rotationCenterX}
+                            rotationCenterY={this.props.rotationCenterY}
+                            rtl={this.props.rtl}
+                            width={this.props.customStageSize && this.props.customStageSize.width}
+                            height={this.props.customStageSize && this.props.customStageSize.height}
+                            customFonts={this.props.customFonts}
+                            fontInlineFn={this.props.fontInlineFn}
+                            onUpdateImage={this.handleO2EngineUpdate}
+                            onUpdateName={this.props.onUpdateName}
+                        />
+                        {/* 02Engine 画板没有 modeControls 插槽，在覆盖层之上浮动渲染同一个切换下拉框，
+                            保证四种模式都能随时切回。 */}
+                        <div
+                            className={styles.floatingControls}
+                            style={{position: 'absolute', top: 8, right: 8, zIndex: 40}}
+                        >
+                            {this.renderModeControls(theme)}
+                        </div>
                     </div>
                 ) : null}
             </div>
