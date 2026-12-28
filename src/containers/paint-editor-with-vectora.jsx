@@ -245,12 +245,9 @@ class PaintEditorWithVectora extends React.Component {
                             onUpdateImage={this.handleO2EngineUpdate}
                             onUpdateName={this.props.onUpdateName}
                         />
-                        {/* 02Engine 画板没有 modeControls 插槽，在覆盖层之上浮动渲染同一个切换下拉框，
-                            保证四种模式都能随时切回。 */}
-                        <div
-                            className={styles.floatingControls}
-                            style={{position: 'absolute', top: 8, right: 8, zIndex: 40}}
-                        >
+                        {/* 02Engine 画板没有 modeControls 插槽，将同一个切换下拉框固定在下方
+                            底部工具栏中（与 Bilup 一致，不再浮动遮盖画布），保证四种模式随时可切回。 */}
+                        <div className={styles.bottomControls}>
                             {this.renderModeControls(theme)}
                         </div>
                     </div>
